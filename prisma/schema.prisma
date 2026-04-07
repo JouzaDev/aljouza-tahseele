@@ -1,0 +1,257 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ----------------- Enums -----------------
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+enum BookingType {
+  ONLINE
+  HYBRID
+}
+
+enum BookingStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  COMPLETED
+  CANCELLED
+}
+
+enum TeachingMode {
+  ONLINE
+  IN_PERSON
+  BOTH
+}
+
+// ----------------- Models -----------------
+
+model User {
+  id            String    @id @default(uuid())
+  name          String?   
+  fullName      String?   
+  email         String?   @unique
+  emailVerified DateTime? 
+  phoneNumber   String?   @unique
+  image         String?   
+  role          Role      @default(STUDENT)
+  passwordHash  String?
+  avatarUrl     String?
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts      Account[]
+  sessions      Session[]
+
+  teacherProfile  TeacherProfile?
+  studentBookings Booking[] @relation("StudentBookings")
+  teacherBookings Booking[] @relation("TeacherBookings")
+  notifications   Notification[]
+  reviewsGiven    Review[]  @relation("StudentReviews")
+  reviewsReceived Review[]  @relation("TeacherReviews")
+  favoriteTeachers FavoriteTeacher[]
+}
+
+model TeacherProfile {
+  id                 String   @id @default(uuid())
+  userId             String   @unique
+  bio                String?  @db.Text
+  hourlyRate         Decimal  @default(0.0)
+  ratingAvg          Float    @default(0.0)
+  isVerified         Boolean  @default(false)
+  videoUrl           String?
+  teachingMode       TeachingMode @default(ONLINE)
+
+  // المرحلة الأولى: الشخصية
+  gender             String?  
+  dateOfBirth        DateTime?
+  nationalityId      String?
+  nationality        Nationality? @relation(fields: [nationalityId], references: [id])
+  cityId             String?
+  city               City?        @relation(fields: [cityId], references: [id])
+  identityFileUrl    String?  
+
+  // المرحلة الثانية: التقنية والمالية
+  hasStableInternet  Boolean  @default(false)
+  hasBankAccount     Boolean  @default(false)
+  iban               String?
+  internetSpeed      String?  
+  speedTestFileUrl   String?  
+
+  // المرحلة الثالثة: الخبرات
+  saudiCurriculumExp Boolean  @default(false) 
+  qualification      String?  
+  qualificationUrl   String?  
+  teachingStages     String[] 
+  subjects           String[] 
+  specialty          String?  
+
+  // المرحلة الرابعة: الأوقات
+  availableDays      String[] 
+  availableHours     String[] 
+
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  availability       Availability[]
+  favoritedBy        FavoriteTeacher[]
+  
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model Nationality {
+  id              String           @id @default(uuid())
+  name            String           @unique 
+  teacherProfiles TeacherProfile[]
+}
+
+model City {
+  id              String           @id @default(uuid())
+  name            String           @unique 
+  teacherProfiles TeacherProfile[]
+}
+
+model Availability {
+  id        String         @id @default(uuid())
+  teacherId String
+  dayOfWeek String         
+  startTime String         
+  endTime   String         
+  isBooked  Boolean        @default(false)
+  teacher   TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+}
+
+model Package {
+  id           String    @id @default(uuid())
+  name         String
+  description  String?
+  price        Decimal
+  features     Json?     
+  durationDays Int       @default(30)
+  bookings     Booking[]
+}
+
+model Booking {
+  id          String        @id @default(uuid())
+  studentId   String
+  teacherId   String
+  packageId   String?
+  
+  subject     String?       
+  bookingType BookingType   @default(ONLINE)
+  status      BookingStatus @default(PENDING) 
+  
+  scheduledAt DateTime      
+  duration    Int           @default(120) // التحديث الأخير: الفترات مدتها ساعتين
+  price       Decimal       
+  
+  meetingLink String?       
+  notes       String?       
+  
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  student     User      @relation("StudentBookings", fields: [studentId], references: [id])
+  teacher     User      @relation("TeacherBookings", fields: [teacherId], references: [id])
+  package     Package?  @relation(fields: [packageId], references: [id])
+  payment     Payment?
+  review      Review?
+}
+
+model Payment {
+  id            String   @id @default(uuid())
+  bookingId     String   @unique
+  amount        Decimal
+  currency      String   @default("SAR")
+  paymentStatus String   
+  transactionId String?
+  paymentMethod String?
+  createdAt     DateTime @default(now())
+
+  booking       Booking  @relation(fields: [bookingId], references: [id])
+}
+
+model Review {
+  id        String   @id @default(uuid())
+  bookingId String   @unique
+  studentId String
+  teacherId String
+  rating    Int      
+  comment   String?
+  createdAt DateTime @default(now())
+
+  booking   Booking  @relation(fields: [bookingId], references: [id])
+  student   User     @relation("StudentReviews", fields: [studentId], references: [id])
+  teacher   User     @relation("TeacherReviews", fields: [teacherId], references: [id])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String   
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String   
+  message   String   
+  isRead    Boolean  @default(false) 
+  link      String?  
+  createdAt DateTime @default(now())
+}
+
+model Account {
+  id                 String  @id @default(uuid())
+  userId             String
+  type               String
+  provider           String
+  providerAccountId  String
+  refresh_token      String? @db.Text
+  access_token       String? @db.Text
+  expires_at         Int?
+  token_type         String?
+  scope              String?
+  id_token           String? @db.Text
+  session_state      String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+  @@unique([identifier, token])
+}
+
+model FavoriteTeacher {
+  id        String   @id @default(uuid())
+  studentId String
+  student   User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  teacherId String
+  teacher   TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([studentId, teacherId])
+}
